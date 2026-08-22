@@ -10,8 +10,11 @@ return {
     },
     opts = {
       -- Each nvim instance owns one embedded pi session (1:1).
-      position = "float", -- "float" | "left" | "right" | "bottom" | "buffer"
+      position = "float", -- "float" | "left" | "right" | "bottom"
+      -- float = { width = 1, height = 1, border = "none" }, -- full-screen, like snacks.lazygit
       -- float = { width = 0.85, height = 0.85, border = "rounded", title = " pi " },
+      -- snacks = false, -- disable the Snacks.win integration (plain nvim fallback)
+      -- snacks = { backdrop = false }, -- table: merged into the Snacks.win opts
       -- split_size = 0.35,
       -- pi_args = {},
       focus_on_send = true, -- enter the pi terminal after sending context

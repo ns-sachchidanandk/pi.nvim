@@ -56,7 +56,7 @@ return {
   "sachchidanandx/pi.nvim",
   cmd = { "PiToggle", "PiResume", "PiNew", "PiRestart", "PiAdd", "PiSend", "PiPrompt", "PiStatus" },
   opts = {
-    position = "float", -- "float" | "left" | "right" | "bottom" | "buffer"
+    position = "float", -- "float" | "left" | "right" | "bottom"
   },
   keys = {
     { "<leader>a", "", desc = "+ai", mode = { "n", "v" } },
@@ -134,8 +134,9 @@ end, { desc = "Terminal (Float Toggle)" })
 | `cmd`               | `"pi"`                                   | pi executable                                     |
 | `pi_args`           | `{}`                                     | extra args appended to the pi command             |
 | `cwd`               | LazyVim root / `getcwd()`                | working directory for pi (function)               |
-| `position`          | `"float"`                                | `float` / `left` / `right` / `bottom` / `buffer`  |
-| `float`             | `{ width=.85, height=.85, border=… }`    | float geometry (fractions of the editor)          |
+| `position`          | `"float"`                                | `float` / `left` / `right` / `bottom`             |
+| `snacks`            | `true`                                   | use `Snacks.win` for the terminal (see below); a table is merged into the `Snacks.win` opts, `false` forces the plain nvim fallback |
+| `float`             | `{ width=.85, height=.85, border=… }`    | float geometry (fractions of the editor; `1` = full-screen like snacks.lazygit) |
 | `split_size`        | `0.35`                                   | split width/height fraction for non-float layouts |
 | `auto_start`        | `false`                                  | spawn pi (hidden) at `setup()`                    |
 | `focus_on_send`     | `true`                                   | enter the pi terminal after sending context       |
@@ -161,14 +162,30 @@ Neovim over the same socket:
 - **`get_diagnostics`** — LSP diagnostics currently shown in nvim.
 - **`open_in_nvim`** — open a file in nvim at an optional line/column.
 
-### `position = "buffer"`
+### snacks.nvim integration
 
-pi takes over a full window like any other file buffer — switch to and
-away from it with your normal buffer navigation (`<S-h>`/`<S-l>`,
-`<leader>bb`, …). `<leader>ac` / `<leader>as` jump you into the pi buffer;
-`<C-/>` (or `:hide`-style `require("pinvim").hide()`) switches the window
-back to the alternate buffer. Splits and floats work as usual — the pi
-buffer behaves exactly like a file buffer.
+When [snacks.nvim](https://github.com/folke/snacks.nvim) is installed,
+pi.nvim renders its terminal with `Snacks.win` — the same machinery behind
+`snacks.lazygit` and `snacks.terminal` (backdrop, styles, `VimResized`
+handling, `q` to hide). Declare it as a dependency so it loads first:
+
+```lua
+return {
+  "sachchidanandx/pi.nvim",
+  dependencies = { "folke/snacks.nvim" },
+  opts = {
+    position = "float",
+    -- full-screen float, like snacks.lazygit (width/height = 0 there)
+    float = { width = 1, height = 1, border = "none" },
+    -- snacks = { backdrop = false, style = "lazygit" }, -- Snacks.win overrides
+    -- snacks = false, -- disable: plain nvim float/split fallback
+  },
+}
+```
+
+Without snacks.nvim the plugin falls back to plain `nvim_open_win` floats
+and native splits. (The old `position = "buffer"` mode was removed in
+favour of the snacks integration.)
 
 ## How the connection works
 

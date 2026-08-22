@@ -3,9 +3,11 @@
 ---
 --- pi runs as a real terminal job (vim.fn.termopen) — the genuine pi TUI,
 --- no emulation. The terminal buffer is shown in a configurable window
---- position: "float" (default), "left", "right", "bottom" or "buffer"
---- (pi takes over a full window like any other file buffer). Hiding the
---- window keeps the job (and the pi session) alive.
+--- position: "float" (default), "left", "right" or "bottom". When
+--- snacks.nvim is installed the window is a `Snacks.win` (same machinery
+--- as snacks.lazygit / snacks.terminal, including full-screen floats with
+--- width/height = 0); otherwise a plain nvim float/split fallback is used.
+--- Hiding the window keeps the job (and the pi session) alive.
 ---
 --- Spawn command:
 ---   pi --extension <plugin>/pi-extension/nvim-bridge.ts [--continue] <pi_args>
@@ -21,6 +23,7 @@ local utils = require("pinvim.utils")
 ---@field cfg PiNvimConfig|nil
 ---@field buf integer|nil      terminal buffer handle
 ---@field win integer|nil      window handle (nil when hidden)
+---@field swin snacks.win|nil  snacks window object (when snacks.nvim is used)
 ---@field job integer|nil      nvim job id
 ---@field alive boolean        pi process is running
 ---@field sock_path string|nil private bridge socket path
@@ -31,6 +34,7 @@ M.state = {
   cfg = nil,
   buf = nil,
   win = nil,
+  swin = nil,
   job = nil,
   alive = false,
   sock_path = nil,
@@ -89,32 +93,93 @@ local function buf_valid()
 end
 
 local function win_valid()
+  if M.state.swin then
+    return M.state.swin:valid()
+  end
   return M.state.win ~= nil and vim.api.nvim_win_is_valid(M.state.win)
 end
 
 function M.is_visible()
-  if M.state.cfg and M.state.cfg.position == "buffer" then
-    return buf_valid() and vim.fn.bufwinid(M.state.buf) ~= -1
-  end
   return win_valid()
+end
+
+--- The snacks module when the snacks integration is enabled (default)
+--- and snacks.nvim is installed; nil otherwise (raw float/split fallback).
+---@return table|nil
+local function snacks_mod()
+  local cfg = M.state.cfg
+  if cfg and cfg.snacks == false then
+    return nil
+  end
+  local ok, snacks = pcall(require, "snacks")
+  if ok and type(snacks.win) == "function" then
+    return snacks
+  end
+  return nil
 end
 
 local function float_config()
   local cfg = M.state.cfg
   local f = cfg.float or {}
-  local width = math.floor(vim.o.columns * (f.width or 0.85))
-  local height = math.floor(vim.o.lines * (f.height or 0.85))
+  -- width/height are fractions of the editor; 1 (with border = "none")
+  -- gives a full-screen float like snacks.lazygit (width = 0, height = 0).
+  local width = math.min(math.floor(vim.o.columns * (f.width or 0.85)), vim.o.columns)
+  local height = math.min(math.floor(vim.o.lines * (f.height or 0.85)), vim.o.lines)
   return {
     relative = "editor",
     width = math.max(width, 20),
     height = math.max(height, 5),
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2) - 1,
+    -- clamp to the editor so full-screen floats never go off-screen
+    -- (nvim_open_win rejects negative row/col for relative = "editor")
+    col = math.max(math.floor((vim.o.columns - width) / 2), 0),
+    row = math.max(math.floor((vim.o.lines - height) / 2) - 1, 0),
     border = f.border or "rounded",
     title = f.title or " pi ",
     title_pos = "center",
     style = "minimal",
   }
+end
+
+--- Open a snacks.win for buf at the configured position.
+--- cfg.float / cfg.split_size fractions map onto snacks dimensions, where
+--- 0 means full size (like snacks.lazygit), so float width/height = 1
+--- become a full-screen float. cfg.snacks (a table) is merged last as
+--- snacks.win.Config overrides.
+---@param buf integer
+---@param enter boolean
+---@return integer win
+local function open_win_snacks(buf, enter)
+  local cfg = M.state.cfg
+  local pos = cfg.position or "float"
+  local opts ---@type table
+  if pos == "float" then
+    local f = cfg.float or {}
+    local w = f.width or 0.85
+    local h = f.height or 0.85
+    opts = {
+      position = "float",
+      width = w >= 1 and 0 or w, -- snacks: 0 = full width
+      height = h >= 1 and 0 or h, -- snacks: 0 = full height
+      border = f.border or "rounded",
+      title = f.title or " pi ",
+    }
+  else
+    local size = cfg.split_size or 0.35
+    opts = {
+      position = pos, -- "left" | "right" | "bottom"
+      width = pos ~= "bottom" and size or nil,
+      height = pos == "bottom" and size or nil,
+    }
+  end
+  opts.buf = buf
+  opts.enter = enter
+  if type(cfg.snacks) == "table" then
+    opts = vim.tbl_deep_extend("force", opts, cfg.snacks)
+  end
+  local swin = snacks_mod().win(opts)
+  M.state.swin = swin
+  M.state.win = swin.win
+  return swin.win
 end
 
 --- Open a window for buf at the configured position.
@@ -124,6 +189,9 @@ end
 local function open_win(buf, enter)
   local cfg = M.state.cfg
   local pos = cfg.position or "float"
+  if snacks_mod() then
+    return open_win_snacks(buf, enter)
+  end
   if pos == "float" then
     local win = vim.api.nvim_open_win(buf, enter, float_config())
     vim.wo[win].winhighlight = "NormalFloat:Normal"
@@ -156,20 +224,9 @@ end
 
 --- Hide the pi terminal window; the buffer and job stay alive.
 function M.hide()
-  if M.state.cfg and M.state.cfg.position == "buffer" then
-    -- full-buffer mode: switch every window showing the pi buffer away
-    if buf_valid() then
-      for _, w in ipairs(vim.fn.win_findbuf(M.state.buf)) do
-        vim.api.nvim_win_call(w, function()
-          local alt = vim.fn.bufnr("#")
-          if alt > 0 and alt ~= M.state.buf and vim.api.nvim_buf_is_loaded(alt) then
-            vim.cmd("buffer #")
-          else
-            vim.cmd("enew")
-          end
-        end)
-      end
-    end
+  if M.state.swin then
+    -- closes the window but keeps the terminal buffer (buf = false)
+    M.state.swin:hide()
     M.state.win = nil
     return
   end
@@ -212,7 +269,14 @@ function M.spawn(opts)
     return false
   end
 
-  -- fresh terminal buffer
+  -- fresh terminal buffer; drop any stale snacks window of a previous job
+  if M.state.swin then
+    pcall(function()
+      M.state.swin:destroy()
+    end)
+    M.state.swin = nil
+  end
+  M.state.win = nil
   if buf_valid() then
     pcall(vim.api.nvim_buf_delete, M.state.buf, { force = true })
   end
@@ -221,15 +285,7 @@ function M.spawn(opts)
 
   -- the window must exist for the terminal to size itself correctly
   local prev = vim.api.nvim_get_current_win()
-  local prev_buf = vim.api.nvim_get_current_buf()
-  local win
-  if cfg.position == "buffer" then
-    -- full-buffer mode: take over the current window
-    vim.api.nvim_set_current_buf(buf)
-    win = vim.api.nvim_get_current_win()
-  else
-    win = open_win(buf, true)
-  end
+  local win = open_win(buf, true)
   M.state.win = win
 
   local cwd = (cfg.cwd and cfg.cwd()) or utils.root_dir()
@@ -274,11 +330,7 @@ function M.spawn(opts)
 
   if opts.focus == false then
     -- restore whatever the user was looking at
-    if cfg.position == "buffer" then
-      if vim.api.nvim_get_current_buf() == buf and vim.api.nvim_buf_is_valid(prev_buf) then
-        vim.api.nvim_set_current_buf(prev_buf)
-      end
-    elseif vim.api.nvim_win_is_valid(prev) then
+    if vim.api.nvim_win_is_valid(prev) then
       vim.api.nvim_set_current_win(prev)
     end
   elseif cfg.start_in_insert ~= false then
@@ -314,10 +366,13 @@ function M.show(opts)
     M.spawn({ continue = opts.continue == true, focus = opts.focus })
     return
   end
-  if M.state.cfg.position == "buffer" then
-    -- full-buffer mode: nothing to "open"; jump to the buffer when focusing
-    if opts.focus and vim.api.nvim_get_current_buf() ~= M.state.buf then
-      vim.api.nvim_set_current_buf(M.state.buf)
+  if M.state.swin then
+    if not M.state.swin:valid() then
+      M.state.swin:show()
+      M.state.win = M.state.swin.win
+    end
+    if opts.focus and win_valid() then
+      vim.api.nvim_set_current_win(M.state.win)
     end
   elseif not win_valid() then
     M.state.win = open_win(M.state.buf, opts.focus == true)

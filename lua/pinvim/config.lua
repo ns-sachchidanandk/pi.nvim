@@ -8,8 +8,11 @@ local M = {}
 ---@field cmd? string                       pi executable (default "pi")
 ---@field pi_args? string[]                 extra args appended to the pi command
 ---@field cwd? fun():string                 working directory for pi (default: LazyVim root or getcwd)
----@field position? "float"|"left"|"right"|"bottom"|"buffer"  where the pi terminal opens
+---@field position? "float"|"left"|"right"|"bottom"  where the pi terminal opens
 ---@field float? PiNvimFloatConfig
+---@field snacks? boolean|table                 use snacks.nvim for the terminal window (default: auto).
+---                                              A table is merged into the `Snacks.win` opts (overrides).
+---                                              `false` forces the plain nvim float/split fallback.
 ---@field split_size? number                width (left/right) or height (bottom) as a fraction of the editor
 ---@field auto_start? boolean               spawn pi (hidden) at setup()
 ---@field focus_on_send? boolean            enter the pi terminal after sending context
@@ -21,9 +24,9 @@ local M = {}
 ---@field log_level? "debug"|"info"|"warn"|"error"
 
 ---@class PiNvimFloatConfig
----@field width? number    fraction of editor columns (0-1)
----@field height? number   fraction of editor lines (0-1)
----@field border? string   nvim_open_win border
+---@field width? number    fraction of editor columns (0-1; 1 = full width)
+---@field height? number   fraction of editor lines (0-1; 1 = full height)
+---@field border? string   nvim_open_win border ("none" for a true full-screen float)
 ---@field title? string
 
 ---@class PiNvimSelectionConfig
@@ -35,6 +38,7 @@ M.defaults = {
   pi_args = {},
   cwd = nil,
   position = "float",
+  snacks = true, -- use Snacks.win when snacks.nvim is installed
   float = {
     width = 0.85,
     height = 0.85,
