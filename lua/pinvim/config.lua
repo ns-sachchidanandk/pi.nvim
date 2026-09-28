@@ -8,6 +8,7 @@ local M = {}
 ---@field cmd? string                       pi executable (default "pi")
 ---@field pi_args? string[]                 extra args appended to the pi command
 ---@field cwd? fun():string                 working directory for pi (default: LazyVim root or getcwd)
+---@field env? table<string,string>          extra environment variables for the pi job (layered over nvim's env)
 ---@field position? "float"|"left"|"right"|"bottom"  where the pi terminal opens
 ---@field float? PiNvimFloatConfig
 ---@field snacks? boolean|table                 use snacks.nvim for the terminal window (default: auto).
@@ -37,6 +38,7 @@ M.defaults = {
   cmd = "pi",
   pi_args = {},
   cwd = nil,
+  env = {},
   position = "float",
   snacks = true, -- use Snacks.win when snacks.nvim is installed
   float = {

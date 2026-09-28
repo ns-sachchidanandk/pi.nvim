@@ -297,7 +297,8 @@ function M.spawn(opts)
 
   local job = vim.fn.termopen(build_cmd(cont), {
     cwd = cwd,
-    env = { PI_NVIM_SOCK = sock },
+    -- PI_NVIM_SOCK last: the bridge socket must not be overridable via cfg.env
+    env = vim.tbl_extend("force", cfg.env or {}, { PI_NVIM_SOCK = sock }),
     on_exit = function(job_id, code)
       -- ignore exits of jobs that have already been replaced (restart/new)
       if job_id ~= M.state.job then
