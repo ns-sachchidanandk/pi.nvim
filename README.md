@@ -215,7 +215,14 @@ pi.nvim/
 │   └── utils.lua       # logging, json, paths, framing helpers
 ├── plugin/pinvim.lua   # lazy-load guard
 ├── pi-extension/
-│   └── nvim-bridge.ts  # the pi extension (socket server + tools)
+│   ├── nvim-bridge.ts          # pi extension entry point (composition root)
+│   └── nvim-bridge/
+│       ├── state.ts            # shared types and mutable session state
+│       ├── protocol.ts         # framing constants + ProtoConn request correlation
+│       ├── context.ts          # fileRef + pi editor/context helpers
+│       ├── handlers.ts         # nvim → pi handlers and incoming dispatcher
+│       ├── server.ts           # socket server, artifacts, connections, lifecycle
+│       └── tools.ts            # four pi.registerTool declarations
 ├── docs/
 │   ├── embedded-design.md           # v2 design notes
 │   └── socket-transport-design.md   # wire protocol spec
