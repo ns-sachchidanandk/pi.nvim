@@ -72,7 +72,10 @@ return {
         if not Snacks then return end
         local p = Snacks.picker.get({ source = "explorer" })[1]
         local item = p and p.list:current()
-        if item and item.file then require("pinvim").add(item.file) end
+        if item and item.file then
+          p:close()
+          require("pinvim").add(item.file)
+        end
       end,
       desc = "pi: send file",
       ft = "snacks_picker_list",

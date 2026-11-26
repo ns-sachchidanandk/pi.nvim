@@ -47,6 +47,7 @@ return {
           local pickers = Snacks.picker.get({ source = "explorer" })
           local item = pickers[1] and pickers[1].list:current()
           if item and item.file then
+            pickers[1]:close()
             require("pinvim").add(item.file)
           end
         end,
